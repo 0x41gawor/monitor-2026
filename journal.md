@@ -117,3 +117,30 @@ Jak się dostać do Fitbit API? -> [1 - Intro and accessing FitBit API with Post
 - Check: `make curl-ready`; run a day manually: `make curl-run-date DATE=YYYY-MM-DD`.
 - Chmod 600 on `.env` and the token files.
 - Idea, not done: VO2 max is available in Google Health (`daily-vo2-max`, `dailyVo2Max.vo2Max`), the sheet has no column for it yet.
+
+
+# 26-12-23 Weight for Dietonez
+
+## `GET /api/v1/weight?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- Dietonez asks for the weight a few times a day. Answer: `[{"date": "2026-11-02", "weight_kg": 82.0}, ...]`, oldest first, only days with a weigh-in, both ends included, at most 366 days. First weigh-in of the local day, like the sheet.
+- It has its own key: `X-API-Key` = `WEIGHT_API_KEY` (optional env, use another value than `API_KEY`). `API_KEY` is not accepted here and the weight key is not accepted anywhere else.
+- `401` wrong key, `400` bad dates, `502` Withings did not answer or refused, `503` `WEIGHT_API_KEY` is not set. The details of a `502` are in `docker logs monitor-2026`.
+- No run log entry, no sheet, no Google.
+- `WithingsClient.weights(first, last)`: one `getmeas` for the whole range. Long answers come in pages: `more: 1` + `offset: XX` -> same call again with `offset=XX`.
+- Difference to the sheet: if the first entry of a day has fat or muscle but no weight, the sheet gets no weight for that day, the route gives the next entry that has one. A normal weigh-in always has a weight.
+
+## Withings login: one renewal at a time
+- The daily run and the route can now need a renewal at the same moment. The old refresh token dies when the new access token is used (at the latest after 8h), so two renewals at once could lose the login. Now one lock for all clients in the process; after getting it the token file is read again, and if somebody has renewed meanwhile, that login is used.
+- The token file is mounted as a single file, so temp file + rename does not work (`Device or resource busy`). It is overwritten in one write.
+- **Not covered:** `make docker-run-date` / `docker-run-once` run in a second container with the same file, and the lock is only inside one process. If both renew in the same seconds, the login can be lost -> re-authorize (see Withings above). To be safe use `make curl-run-date DATE=...`, it runs in the main container.
+- Calls to Withings have a timeout of 10s now (also in the daily run).
+- Error in the logs is now `WithingsError: Withings token refresh failed: status=... error=...`.
+
+## Token for Dietonez (for later)
+- `DIETONEZ_API_TOKEN` (optional env): when set, `Authorization: Bearer <token>` is sent to Dietonez; when not, nothing changes.
+- On the day the new Dietonez takes over: set `DIETONEZ_BASE_URL` and `DIETONEZ_API_TOKEN` in `.env`, then `make docker-restart`.
+- For a date without a plan the old Dietonez answers `404` (the whole run fails), the new one four zeros. Four zeros = no plan: the diet cells of that day are left as they are, the rest of the day is written. A single zero (e.g. 0 g carbs) is written as before.
+
+## Checking
+- `make test`: made-up Withings, no network, no `.env`, no token files. Runs the local code in the built image.
+- `make curl-weight FROM=2026-12-17 TO=2026-12-23`: for real, compare with the sheet.

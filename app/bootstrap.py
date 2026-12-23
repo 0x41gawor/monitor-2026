@@ -34,6 +34,15 @@ def build_colorer(config: AppConfig) -> Colorer:
     )
 
 
+def build_withings(config: AppConfig) -> WithingsClient:
+    return WithingsClient(
+        client_id=config.withings_client_id,
+        client_secret=config.withings_client_secret,
+        tokens_file=config.withings_tokens_file,
+        timezone=config.timezone,
+    )
+
+
 def build_monitor(config: AppConfig) -> Monitor:
     google_health = GoogleHealthClient(
         client_id=config.google_health_client_id,
@@ -41,12 +50,7 @@ def build_monitor(config: AppConfig) -> Monitor:
         tokens_file=config.google_health_tokens_file,
     )
 
-    withings = WithingsClient(
-        client_id=config.withings_client_id,
-        client_secret=config.withings_client_secret,
-        tokens_file=config.withings_tokens_file,
-        timezone=config.timezone,
-    )
+    withings = build_withings(config)
 
     sheets = SheetsClient(
         credentials_file=config.google_credentials_file,
@@ -56,6 +60,7 @@ def build_monitor(config: AppConfig) -> Monitor:
 
     dietonez = DietonezClient(
         base_url=config.dietonez_base_url,
+        api_token=config.dietonez_api_token,
     )
 
     colorer = build_colorer(config)

@@ -3,6 +3,7 @@ CONTAINER_NAME=monitor-2026
 HOST_PORT=$(LUKA)
 CONTAINER_PORT=5000
 API_KEY_HEADER=X-API-Key: $$(grep '^API_KEY=' .env | cut -d= -f2-)
+WEIGHT_KEY_HEADER=X-API-Key: $$(grep '^WEIGHT_API_KEY=' .env | cut -d= -f2-)
 
 docker-build:
 	docker build -t $(IMAGE_NAME) .
@@ -74,3 +75,17 @@ curl-run-date:
 
 curl-runs:
 	curl -H "$(API_KEY_HEADER)" http://localhost:$(HOST_PORT)/api/v1/runs
+
+curl-weight:
+	curl -H "$(WEIGHT_KEY_HEADER)" "http://localhost:$(HOST_PORT)/api/v1/weight?from=$(FROM)&to=$(TO)"
+
+# The local code in the built image, without network, .env or token files
+test:
+	docker run --rm --network none \
+		-v $(CURDIR)/app:/src/app:ro \
+		-v $(CURDIR)/infra:/src/infra:ro \
+		-v $(CURDIR)/monitor:/src/monitor:ro \
+		-v $(CURDIR)/tests:/src/tests:ro \
+		-w /src \
+		$(IMAGE_NAME) \
+		python -m unittest discover -s tests -t .

@@ -3,18 +3,42 @@ from __future__ import annotations
 
 import hmac
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from functools import wraps
 from threading import Lock
 
+import requests
 from flask import Flask, jsonify, request
 
+from app.bootstrap import build_withings
 from app.config import load_config
 from app.run_log import RunLog
 from app.run_once import run_once
+from infra.withings.client import WithingsError
 
 
 logger = logging.getLogger(__name__)
+
+MAX_WEIGHT_DAYS = 366
+
+
+def _parse_day(value: str | None) -> date:
+    """Strictly YYYY-MM-DD (fromisoformat alone also takes 20261101)."""
+    day = date.fromisoformat(value or "")
+    if day.isoformat() != value:
+        raise ValueError(value)
+    return day
+
+
+def _withings_failure(exc: Exception) -> str:
+    """A short reason for the caller: no token, secret or Withings answer."""
+    if isinstance(exc, WithingsError):
+        return f"Withings refused: {exc.step} failed with status {exc.status}."
+    if isinstance(exc, requests.Timeout):
+        return "Withings did not answer in time."
+    if isinstance(exc, requests.RequestException):
+        return "Withings did not answer properly."
+    return "Could not read the weight from Withings."
 
 
 def create_http_app(scheduler) -> Flask:
@@ -90,6 +114,42 @@ def create_http_app(scheduler) -> Flask:
             return jsonify({"status": "fail", "error": "Invalid limit."}), 400
 
         return jsonify({"runs": RunLog(config.run_log_db).recent(limit)}), 200
+
+    @app.get("/api/v1/weight")
+    def api_weight():
+        # A key of its own: API_KEY starts runs, so it is not accepted here
+        if config.weight_api_key is None:
+            return jsonify({"status": "fail", "error": "WEIGHT_API_KEY is not configured."}), 503
+
+        provided = request.headers.get("X-API-Key", "")
+        if not hmac.compare_digest(provided.encode("utf-8"), config.weight_api_key.encode("utf-8")):
+            return jsonify({"status": "fail", "error": "Unauthorized."}), 401
+
+        try:
+            first = _parse_day(request.args.get("from"))
+            last = _parse_day(request.args.get("to"))
+        except ValueError:
+            return jsonify(
+                {"status": "fail", "error": "Invalid from or to. Expected YYYY-MM-DD."}
+            ), 400
+
+        if last < first:
+            return jsonify({"status": "fail", "error": "to is before from."}), 400
+
+        if (last - first).days + 1 > MAX_WEIGHT_DAYS:
+            return jsonify(
+                {"status": "fail", "error": f"At most {MAX_WEIGHT_DAYS} days."}
+            ), 400
+
+        try:
+            weights = build_withings(config).weights(first, last)
+        except Exception as exc:
+            logger.exception("Reading the weight failed")
+            return jsonify({"status": "fail", "error": _withings_failure(exc)}), 502
+
+        return jsonify(
+            [{"date": day.isoformat(), "weight_kg": kg} for day, kg in weights.items()]
+        ), 200
 
     @app.post("/api/v1/run")
     @app.get("/api/v1/run")

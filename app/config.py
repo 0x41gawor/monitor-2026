@@ -26,6 +26,7 @@ class AppConfig:
     google_worksheet: str
 
     dietonez_base_url: str
+    dietonez_api_token: str | None
 
     target_sleep_start: str
     target_sleep_end: str
@@ -37,6 +38,7 @@ class AppConfig:
     timezone: str
 
     api_key: str
+    weight_api_key: str | None
     run_log_db: str
 
     @property
@@ -49,6 +51,10 @@ def _require(name: str) -> str:
     if value is None or value.strip() == "":
         raise RuntimeError(f"Missing required environment variable: {name}")
     return value
+
+
+def _optional(name: str) -> str | None:
+    return os.getenv(name, "").strip() or None
 
 
 def load_config() -> AppConfig:
@@ -66,6 +72,7 @@ def load_config() -> AppConfig:
         google_worksheet=os.getenv("GOOGLE_WORKSHEET", "Monitor-2026"),
 
         dietonez_base_url=_require("DIETONEZ_BASE_URL"),
+        dietonez_api_token=_optional("DIETONEZ_API_TOKEN"),
 
         target_sleep_start=_require("TARGET_SLEEP_START"),
         target_sleep_end=_require("TARGET_SLEEP_END"),
@@ -77,5 +84,6 @@ def load_config() -> AppConfig:
         timezone=os.getenv("TIMEZONE", "Europe/Warsaw"),
 
         api_key=_require("API_KEY"),
+        weight_api_key=_optional("WEIGHT_API_KEY"),
         run_log_db=os.getenv("RUN_LOG_DB", "data/runs/runs.db"),
     )

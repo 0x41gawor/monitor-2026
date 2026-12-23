@@ -36,6 +36,11 @@ class Monitor:
             print(f"No main sleep data for {date}")
 
         dietonez_raw = self.dietonez.menu_summary(previous_date)
+        diet = {key: int(dietonez_raw[key]) for key in ("kcal", "proteins", "fats", "carbs")}
+        if not any(dietonez_raw[key] for key in diet):
+            # Four zeros mean a day without a plan: leave the cells empty
+            print(f"No diet data for {previous_date}")
+            diet = dict.fromkeys(diet)
 
         body = self.withings.body_composition(date)
 
@@ -60,10 +65,7 @@ class Monitor:
             weight=body["weight"],
             fat=body["fat"],
             muscle=body["muscle"],
-            kcal=int(dietonez_raw["kcal"]),
-            proteins=int(dietonez_raw["proteins"]),
-            fats=int(dietonez_raw["fats"]),
-            carbs=int(dietonez_raw["carbs"]),
+            **diet,
         )
 
     def insert_day(self, date: str):
