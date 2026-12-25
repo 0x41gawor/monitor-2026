@@ -1,13 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { formatDay, isSunday } from '../dates'
+import { ref } from 'vue'
 
-const props = defineProps({ today: String, running: Object, seconds: Number, notice: Object })
+defineProps({ today: String, running: Object, seconds: Number, notice: Object })
 const emit = defineEmits(['run'])
 
 const date = ref('')
-// The day to warn about: the chosen one, or today for the first button
-const sunday = computed(() => [date.value, props.today].find((day) => day && isSunday(day)))
 </script>
 
 <template>
@@ -21,10 +18,6 @@ const sunday = computed(() => [date.value, props.today].find((day) => day && isS
         <button type="submit" :disabled="!!running || !date">Run this day</button>
       </form>
     </div>
-
-    <p v-if="sunday && !running" class="hint">
-      {{ formatDay(sunday) }} is a Sunday. Every run for a Sunday also adds one more week at the bottom of the sheet.
-    </p>
 
     <div aria-live="polite">
       <p v-if="running" class="notice">

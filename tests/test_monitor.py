@@ -20,6 +20,7 @@ from app.bootstrap import build_monitor, build_withings
 from app.config import load_config
 from app.http import create_http_app
 from infra.withings.client import WithingsClient
+from infra.sheets.client import SheetsClient
 from monitor.monitor import Monitor
 
 TZ = ZoneInfo("Europe/Warsaw")
@@ -457,6 +458,65 @@ class DietInTheSheet(unittest.TestCase):
             ("2026-11-01", "fats [g]"): 190,
             ("2026-11-01", "carb. [g]"): 0,
         })
+
+
+class NewWeekInTheSheet(unittest.TestCase):
+    """The real SheetsClient on a made-up worksheet: a header and dates."""
+
+    def setUp(self):
+        self.dates = []
+        self.colored = []
+        self.client = SheetsClient.__new__(SheetsClient)
+        self.client.col_idx = {"date [date]": 3, "steps [1]": 4, "carb. [g]": 9}
+        self.client.sheet = mock.Mock()
+        self.client.sheet.col_values.side_effect = lambda col: ["", "", "", "date [date]", *self.dates]
+        self.client.sheet.insert_rows.side_effect = self.insert_rows
+        self.client._color_row = lambda row, **_: self.colored.append(self.dates[row - 5])
+
+    def insert_rows(self, rows, row, value_input_option):
+        self.assertEqual(row, len(self.dates) + 5)  # right below the last date
+        for cells in rows:
+            self.assertEqual(cells[:-1], ["", ""])
+            self.dates.append(cells[-1])
+
+    def run_for(self, day):
+        monitor = Monitor(mock.Mock(), mock.Mock(), self.client, mock.Mock(), mock.Mock())
+        monitor.insert_week_if_needed(day)
+
+    def test_a_sunday_adds_the_next_week_once(self):
+        self.dates = ["2026-12-19", "2026-12-20"]
+        self.run_for("2026-12-20")
+        week = [f"2026-12-{d}" for d in range(21, 28)]
+        self.assertEqual(self.dates, ["2026-12-19", "2026-12-20", *week])
+        self.assertEqual(self.colored, ["2026-12-27"])
+        for day in ("2026-12-20", "2026-12-13", "2025-10-05"):
+            self.run_for(day)
+        self.assertEqual(len(self.dates), 9)
+        self.assertEqual(self.colored, ["2026-12-27"])
+
+    def test_the_sheet_as_it_was_on_26_12_25(self):
+        self.dates = ["2027-01-08", "2027-01-09"]
+        self.run_for("2026-12-27")
+        self.assertEqual(self.dates[-1], "2027-01-09")
+        self.run_for("2027-01-03")
+        self.assertEqual(self.dates[2:], ["2027-01-10"])
+        self.assertEqual(self.colored, ["2027-01-10"])
+        self.run_for("2027-01-10")
+        self.assertEqual((len(self.dates), self.dates[-1]), (10, "2027-01-17"))
+
+    def test_ends_on_a_sunday_whatever_day_was_last(self):
+        for last in range(14, 21):  # Monday to Sunday
+            with self.subTest(last):
+                self.dates = [f"2026-12-{last}"]
+                self.run_for("2026-12-20")
+                self.assertEqual(self.dates[-1], "2026-12-27" if last == 20 else "2026-12-20")
+
+    def test_at_most_one_week_and_only_on_sundays(self):
+        self.dates = ["2026-12-20"]
+        self.run_for("2026-12-21")
+        self.assertEqual(len(self.dates), 1)
+        self.run_for("2099-01-04")
+        self.assertEqual(len(self.dates), 8)
 
 
 if __name__ == "__main__":

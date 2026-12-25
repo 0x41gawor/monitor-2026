@@ -97,4 +97,4 @@ class Monitor:
 
     def insert_week_if_needed(self, date: str):
         if self.sheets.is_sunday(date):
-            self.sheets.insert_week_template()
+            self.sheets.insert_week_template(date)

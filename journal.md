@@ -153,5 +153,12 @@ Jak się dostać do Fitbit API? -> [1 - Intro and accessing FitBit API with Post
 - The page itself is open, it holds no data. It asks for `API_KEY` and sends it as `X-API-Key`. The key stays in the browser: for the tab, or in `localStorage` with "Remember it on this device".
 - **Plain http:** the key travels as readable text, so no public Wi-Fi until there is HTTPS in front (Caddy on this server could do it).
 - Not in the page: `docker-restart`, `docker-logs` and the other docker targets. Monitor would need the docker socket for that, which means root on the server.
-- **Sundays:** `insert_week_template` looks only at the last date in the sheet, and that is always a Sunday. So every run for a Sunday (also an old one, also a repeated one) adds one more week at the bottom. The page warns about it; `make curl-run-date` does not.
 - Working on the page: `cd web && npm install && MONITOR_URL=http://localhost:$LUKA npm run dev`. The buttons then start real runs.
+
+
+# 26-12-25 Sundays: no more extra weeks
+
+- Before: a run for a Sunday looked only at the last date in the sheet. If that was a Sunday, it added a week, so every repeated or old Sunday run added one more. If it was another day, nothing was ever added again.
+- That second case was the real one: on 26-12-25 the sheet ended on Saturday 2027-01-09 (the row of the 10th was gone). No new weeks would have come and the runs would have failed from 2027-01-10.
+- Now `insert_week_template(sunday)` makes sure that the sheet reaches the next Sunday: it adds only the days that are missing, at most one week per run. Repeating a run adds nothing.
+- Extra weeks that are already there need no cleaning up: Monitor adds nothing until it needs new days.

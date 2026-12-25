@@ -105,24 +105,28 @@ class SheetsClient:
             if col:
                 self.sheet.update_cell(row, col, value)
 
-    def insert_week_template(self):
+    def insert_week_template(self, sunday: str):
         """
-        If last date in sheet is Sunday, append next week
-        and color the last inserted row.
+        Append the week after the given Sunday, up to the next Sunday, and
+        color that last row. Days that the sheet already has are not added
+        again, so repeating a run changes nothing. At most one week per call.
         """
         date_col = self.col_idx["date [date]"]
         values = self.sheet.col_values(date_col)
         last_row = len(values)
-        last_date = values[-1]
+        last_date = datetime.fromisoformat(values[-1]).date()
 
-        if not self.is_sunday(last_date):
+        next_sunday = datetime.fromisoformat(sunday).date() + timedelta(days=7)
+        if last_date >= next_sunday:
             return
 
-        start_date = datetime.fromisoformat(last_date).date()
+        # The sheet normally ends on a Sunday (7 new days), but after a row
+        # was deleted by hand it may end on any other day (fewer)
+        new_days = 7 - last_date.isoweekday() % 7
 
         rows = [
-            [""] * (date_col - 1) + [(start_date + timedelta(days=i)).isoformat()]
-            for i in range(1, 8)
+            [""] * (date_col - 1) + [(last_date + timedelta(days=i)).isoformat()]
+            for i in range(1, new_days + 1)
         ]
 
         self.sheet.insert_rows(
@@ -131,7 +135,7 @@ class SheetsClient:
             value_input_option="USER_ENTERED",
         )
 
-        last_new_row = last_row + 7
+        last_new_row = last_row + new_days
 
         # kolorujemy ostatni nowo dodany wiersz (od steps do carb.),
         # zakres z nagłówków, bo kolumny w arkuszu się przesuwają

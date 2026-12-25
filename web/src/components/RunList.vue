@@ -1,23 +1,11 @@
 <script setup>
-import { ref } from 'vue'
-import { formatDay, formatMoment, isSunday } from '../dates'
+import { formatDay, formatMoment } from '../dates'
 
 defineProps({ runs: Array, error: String, timeZone: String, busy: Boolean, canShowMore: Boolean })
 const emit = defineEmits(['run', 'more', 'retry'])
 
 const STATUS = { ok: 'Done', fail: 'Failed', running: 'Running' }
 const TRIGGER = { scheduler: 'daily', manual: 'by hand', cli: 'terminal' }
-
-const asking = ref(null) // id of the Sunday row that waits for a second click
-
-function again(run) {
-  if (isSunday(run.run_date) && asking.value !== run.id) {
-    asking.value = run.id
-    return
-  }
-  asking.value = null
-  emit('run', run.run_date.slice(0, 10))
-}
 </script>
 
 <template>
@@ -40,14 +28,9 @@ function again(run) {
         </span>
         <button
           v-if="run.status !== 'running'" type="button" class="link again" :disabled="busy"
-          :aria-label="`Run ${formatDay(run.run_date)} again`" @click="again(run)"
+          :aria-label="`Run ${formatDay(run.run_date)} again`" @click="emit('run', run.run_date.slice(0, 10))"
         >Run again</button>
         <p v-if="run.error" class="error">{{ run.error }}</p>
-        <p v-if="asking === run.id" class="hint" role="alert">
-          This is a Sunday, so the run also adds one more week at the bottom of the sheet.
-          <button type="button" class="link" :disabled="busy" @click="again(run)">Run it anyway</button>
-          <button type="button" class="link" @click="asking = null">Cancel</button>
-        </p>
       </li>
     </ul>
 

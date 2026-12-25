@@ -75,7 +75,6 @@ h2::before {
 
 p { margin: 0; overflow-wrap: anywhere; }
 .quiet { color: var(--quiet); }
-.hint { margin-top: 0.9rem; }
 .notice { margin-top: 0.9rem; }
 .notice.ok { color: var(--ok); }
 .notice.fail { color: var(--fail); }
@@ -131,8 +130,6 @@ input:not([type='checkbox']) {
 .runs li.ok .status { color: var(--ok); }
 .runs li.fail .status, .runs .error { color: var(--fail); }
 .runs p { grid-column: 2 / -1; font-size: 0.9rem; }
-.runs .hint { margin-top: 0.3rem; }
-.runs .hint .link { margin-right: 0.9rem; }
 .again { font-size: 0.9rem; }
 .more { margin-top: 1.25rem; }
 footer { margin-top: 3rem; font-size: 0.9rem; }
