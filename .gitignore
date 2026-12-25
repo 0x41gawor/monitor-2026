@@ -50,6 +50,8 @@ Thumbs.db
 # =========================
 *.json
 !example*.json
+!web/package.json
+!web/package-lock.json
 *.csv
 *.xlsx
 
@@ -60,3 +62,7 @@ Thumbs.db
 *.lock
 # Run log (sqlite)
 data/runs/
+
+# Web UI
+web/node_modules/
+web/dist/

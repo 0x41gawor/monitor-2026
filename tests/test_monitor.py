@@ -1,6 +1,6 @@
 """
-GET /api/v1/weight, the Withings login and the Dietonez token, against a
-made-up Withings: no network, no .env, no real token file. Run: make test
+GET /api/v1/weight, the Withings login, the Dietonez token, the diet cells and
+the web page, against a made-up Withings: no network, no .env, no real token file. Run: make test
 """
 import json
 import logging
@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from datetime import date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -383,6 +384,48 @@ class DietonezToken(Base):
             request = self.sent()
         self.assertEqual(request.headers["Authorization"], "Bearer abc")
         self.assertEqual(request.url, "http://dietonez.test/api/v1/menu/summary?date=2026-11-01")
+
+
+class WebPage(Base):
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.web = Path(tmp.name) / "dist"
+        (self.web / "assets").mkdir(parents=True)
+        (self.web / "index.html").write_text("<title>Monitor</title>")
+        (self.web / "assets" / "index-abc.js").write_text("1")
+        (self.web.parent / "secret.txt").write_text("secret")
+        self.patch(mock.patch("app.http.WEB_DIR", self.web))
+
+    def open(self, path):
+        response = self.app.test_client().get(path)
+        self.addCleanup(response.close)
+        return response
+
+    def test_page_and_its_files_need_no_key(self):
+        page = self.open("/")
+        self.assertEqual((page.status_code, page.text), (200, "<title>Monitor</title>"))
+        self.assertEqual(page.headers["Cache-Control"], "no-cache")
+        self.assertIn("default-src 'self'", page.headers["Content-Security-Policy"])
+        self.assertIn("immutable", self.open("/assets/index-abc.js").headers["Cache-Control"])
+
+    def test_nothing_outside_the_page_is_served(self):
+        for path in ("/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt",
+                     "//etc/passwd", "/.env", "/nothing", "/api/v1/nothing"):
+            with self.subTest(path):
+                response = self.open(path)
+                self.assertNotEqual(response.status_code, 200)
+                self.assertNotIn("secret", response.text)
+
+    def test_the_api_keeps_its_answers(self):
+        self.assertFails(self.open("/api/v1/run"), 401)
+        self.assertFails(self.open("/api/v1/runs"), 401)
+
+    def test_without_a_built_page(self):
+        with mock.patch("app.http.WEB_DIR", self.web / "missing"):
+            self.assertEqual(self.open("/").status_code, 404)
+            self.assertEqual(self.open("/api/v1/health/ready").status_code, 200)
 
 
 class DietInTheSheet(unittest.TestCase):

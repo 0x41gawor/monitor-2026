@@ -144,3 +144,14 @@ Jak się dostać do Fitbit API? -> [1 - Intro and accessing FitBit API with Post
 ## Checking
 - `make test`: made-up Withings, no network, no `.env`, no token files. Runs the local code in the built image.
 - `make curl-weight FROM=2026-12-17 TO=2026-12-23`: for real, compare with the sheet.
+
+
+# 26-12-24 Web UI
+
+- Page at `http://<server>:$LUKA/`: run today, run a given day, the past runs with their errors, run one of them again. Same container and port as the API, so there is nothing more to start.
+- Code in `web/` (Vue 3 + Vite). The Dockerfile builds it in a first stage (`node:22-alpine`) and copies only `web/dist` into the image; `app/http.py` serves it. Deploy as always: `make docker-build && make docker-restart`.
+- The page itself is open, it holds no data. It asks for `API_KEY` and sends it as `X-API-Key`. The key stays in the browser: for the tab, or in `localStorage` with "Remember it on this device".
+- **Plain http:** the key travels as readable text, so no public Wi-Fi until there is HTTPS in front (Caddy on this server could do it).
+- Not in the page: `docker-restart`, `docker-logs` and the other docker targets. Monitor would need the docker socket for that, which means root on the server.
+- **Sundays:** `insert_week_template` looks only at the last date in the sheet, and that is always a Sunday. So every run for a Sunday (also an old one, also a repeated one) adds one more week at the bottom. The page warns about it; `make curl-run-date` does not.
+- Working on the page: `cd web && npm install && MONITOR_URL=http://localhost:$LUKA npm run dev`. The buttons then start real runs.

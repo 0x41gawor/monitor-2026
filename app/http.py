@@ -5,10 +5,11 @@ import hmac
 import logging
 from datetime import date, datetime
 from functools import wraps
+from pathlib import Path
 from threading import Lock
 
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 from app.bootstrap import build_withings
 from app.config import load_config
@@ -20,6 +21,9 @@ from infra.withings.client import WithingsError
 logger = logging.getLogger(__name__)
 
 MAX_WEIGHT_DAYS = 366
+
+# The built web UI (web/, see Dockerfile); without it only the API is served
+WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 
 def _parse_day(value: str | None) -> date:
@@ -42,7 +46,7 @@ def _withings_failure(exc: Exception) -> str:
 
 
 def create_http_app(scheduler) -> Flask:
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder=None)
     run_lock = Lock()
     config = load_config()
 
@@ -55,6 +59,25 @@ def create_http_app(scheduler) -> Flask:
             return view(*args, **kwargs)
 
         return wrapper
+
+    # The page itself is open and holds no data: everything it shows or does
+    # goes through the API with the key that the user types in.
+    @app.get("/")
+    @app.get("/<path:name>")
+    def web(name: str = "index.html"):
+        response = send_from_directory(WEB_DIR, name)
+        # Built files in assets/ carry a hash in their name
+        hashed = name.startswith("assets/")
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable" if hashed else "no-cache"
+        )
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     @app.get("/api/v1/health/live")
     def health_live():
